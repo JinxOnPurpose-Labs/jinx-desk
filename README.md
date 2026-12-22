@@ -1,59 +1,169 @@
 # Jinx Desk
 
-Separate Discord toolbox built with **Buape Carbon0.18.0 on Cloudflare Workers**, with a SQLite-backed Durable Object per approved application/guild/channel. **Worker deployed; Discord endpoint configured. Server installation, private-channel permissions, six guild commands and actual Carbon setup-card posting are verified. Real owner slash/button acceptance is still pending. No VM service.**
+A small Discord toolbox for polls, useful timestamps, saved links and project updates. Built with [Buape Carbon](https://carbon.buape.com/carbon) and hosted on [Cloudflare Workers](https://developers.cloudflare.com/workers/), with SQLite-backed [Durable Objects](https://developers.cloudflare.com/durable-objects/) for persistent state.
+
+Slash commands and buttons, without an always-on server or a conversational AI service.
+
+## What it does
+
+- **Button polls:** create a poll, change your vote, check results and close voting. Polls survive runtime restarts.
+- **Time conversion:** turn an explicit-offset date into fixed EST, UTC and Discord timestamps.
+- **Saved links:** keep an explicitly saved public-link queue, separate from any other reading-list service.
+- **Project updates:** view project cards, open issues and pull requests, recent CI runs, releases and individual issue/PR details.
+
+Project lookups use GitHub's public API. They are read-only and require no GitHub token.
+
+> **Current scope:** this is a personal bot, not an open multi-server service. Commands and poll votes are restricted to the configured owner, guild and channel. Forks need their own application and access configuration.
 
 ## Commands
 
-- `/desk`: help/privacy.
-- `/poll question:"What next?" choices:"A|B|C" hours:24`: persistent button poll; `/poll-status id:...` reads results. One current vote per permitted user, changeable vote, creator close/lazy expiry and message binding. Initial commands/votes are owner-only, not open server polls.
-- `/time when:2026-12-22T18:00:00-05:00`: fixed EST/UTC plus Discord timestamps, explicitly labelled viewer-local where Discord renders them.
-- `/links action:add url:https://example.org title:"Reference"`: explicit public links in this bot's own queue. `list`, `get id:...`, `remove id:...`. No personal Reading List sync or chat harvesting. Structural URL checks are not DNS/trust verification. Never submit secrets/signed links/private notes.
-- `/project name:plu|wild|hub action:overview|issues|prs|checks|release|lookup number:...`: rich cards and bounded read-only public project information. Fresh immutable repo-ID/name/public checks. No private repos, GitHub tokens, writes, merges, deployment/admin actions. Unauthenticated GitHub API rate limits apply. CI/release listings do not prove deployment/device/security acceptance.
+### Help
 
-Public targets: PLU Hub1466042397, Pocket Wild1467283873, hub/Lab1468260207. Private backup/workbench/unit/retired targets excluded.
+```text
+/desk
+```
 
-## Runtime and privacy
+Show the command overview and privacy boundaries.
 
-Production entry `src/worker.ts`, binding/migration source `wrangler.jsonc`. One `DeskState` SQLite Durable Object is selected by configured app+guild+channel, never an arbitrary request-provided object name. Storage uses `ctx.storage.sql` and synchronous transactions. Authenticated Carbon callbacks are attached to the Durable Object's `ctx.waitUntil()` so they survive returning HTTP202. No alarms/cron, Gateway, message-content intent, history reading, AI service or provider/account migration.
+### Polls
 
-Owner829909201262084096/guild993993868712349716/channel1310457505767489567 ONLY. DMs/threads/other channels/guilds/admins are not implicitly authorized. Application must be separate, never Jinx1549255172461699123 or MessageKit1248573510620676108. Widening scope requires approval/tests.
+```text
+/poll question:"What should we build next?" choices:"Tooling|Website|Game" hours:24
+/poll-status id:<poll-id>
+```
 
-New bot token belongs ONLY in a Cloudflare **secret binding `DESK_BOT_TOKEN`**, never plaintext vars/config/source/logs/Discord. Public configuration vars: `DESK_APPLICATION_ID`, `DESK_PUBLIC_KEY`. The NEW bot token was securely provisioned as a verified secret_text Worker binding, never embedded in code. Worker fails503 without bindings; do not call this production-ready from local tests.
+Choose two to five unique options, separated by `|`. Each permitted voter has one current vote and can change it. The creator can close the poll with its button; voting also stops at expiry.
 
-Carbon handles signature verification; wrapper adds freshness/body/replay/application/actor/guild/channel guards. Poll actions are bound to app/guild/channel/creator/message and serialized. Uncertain Discord response outcomes are consumed, not retried; rate-limit queues disabled. Replies ephemeral except requested polls; mentions disabled. No deploy/events/admin HTTP route. `/health` is liveness/configuration only, not Discord acceptance.
+### Timestamps
 
-SQLite persists poll choices, vote Discord IDs and explicit public links. Limits500polls/1000links/20000recent nonces; nonce metadata expires after7days, records/history are not silently deleted at capacity. Workers logs contain only sanitized messages. **Automatic outbound traces are disabled** because Discord interaction/webhook token paths must not enter traces. No sensitive bodies/headers are logged by app code. Cloudflare operator/platform retention remains outside this app's guarantees.
+```text
+/time when:2027-01-15T18:00:00-05:00
+```
 
-## Checks and local tools
+Input must include `Z` or a numeric UTC offset. **EST means UTC−05:00 year-round**, not daylight-saving-aware Eastern Time. Discord's own timestamp displays are labelled separately because they render in each viewer's timezone.
 
-Project-local dependencies/lock. Tested with existing Bun1.4.3 plus Node22.22.1. No global pi/Wrangler install performed.
+### Saved links
+
+```text
+/links action:add url:https://example.org/article title:"Useful reference"
+/links action:list
+/links action:get id:1
+/links action:remove id:1
+```
+
+Only explicit saves enter the queue. The bot does not harvest links from chat. URLs must be ordinary HTTPS links without credentials; URL validation is not a guarantee that a destination is trustworthy.
+
+### Projects
+
+```text
+/project name:plu action:overview
+/project name:wild action:issues
+/project name:hub action:prs
+/project name:hub action:checks
+/project name:plu action:release
+/project name:plu action:lookup number:1
+```
+
+The included project keys are `plu`, `wild` and `hub`. Repository IDs, canonical names and public visibility are checked before lookups. Results are bounded, and GitHub's unauthenticated rate limits apply.
+
+There are no issue edits, merges, deployments or repository administration commands. A CI result is not a deployment or security verdict.
+
+## How it works
+
+```text
+Discord interaction
+        ↓
+Cloudflare Worker
+        ↓
+Scoped SQLite Durable Object
+        ↓
+Carbon command or button handler
+        ↓
+Discord response
+```
+
+- `src/worker.ts`: Worker entry point, bindings and Durable Object.
+- `src/bot.ts`: Carbon commands, cards and button handlers.
+- `src/core.ts`: access rules, persistent state and public project lookups.
+- `src/http.ts`: request verification, scope checks and replay protection.
+- `src/time.ts`: self-contained EST conversion.
+- `wrangler.jsonc`: Worker configuration and SQLite class migration.
+
+Callbacks use `ctx.waitUntil()`. Related database changes use synchronous transactions, and poll updates are serialized. No Gateway connection, message-content intent, scheduled polling or message-history scanning is required.
+
+## Development
+
+Install **Node.js 22.19+** and **Bun**. Development has been tested with Node 22.22.1 and Bun 1.4.3.
 
 ```sh
+git clone https://github.com/JinxOnPurpose-Labs/jinx-desk.git
+cd jinx-desk
 npm ci --ignore-scripts
+
 bun test
 npm run typecheck
 npm run build
 npm run test:workers
-npm audit --omit=dev
 ```
 
-Build output `dist/worker.js` is a Worker module, not a Bun server. `src/bun-store.ts` is a local test/one-shot registration adapter only. `src/server.ts` is a disabled VM-prototype stub; original source is archived in the task case. No `start`/VM service command exists. Time logic is self-contained in `src/time.ts`, vendored from the owner’s pure Jinx Tools implementation with unchanged behavior. No sibling workspace checkout or hosted Executor credentials are required.
+The build produces `dist/worker.js`, a **Cloudflare Worker module**, not a Node or Bun server.
 
-18unit groups/126assertions plus a **real local workerd/SQLite Durable Object test** cover signatures, scope, replay, poll creation, persistence across full runtime restart and voting afterward. External Discord HTTP is mocked, no cloud resources touched. These checks do not prove real Discord callbacks, commands, permissions, live secrets or hosted availability.
+The test suite covers command handling, authorization, signatures, replay rejection, polls, saved links and persistence. The Workers runtime test uses real local `workerd` and SQLite Durable Objects, including a restart test. Discord HTTP is mocked; local tests do not replace live interaction checks.
 
-## Live setup and current handoff
+## Configure your own deployment
 
-1. Owner creates a new Discord application/bot. ID/public key are public configuration; do not post bot token in chat or reuse Jinx/MessageKit/provider credentials.
-2. Verify intended Cloudflare account and plan/SQLite-DO allowance/cost before creating ONLY the new jinx-desk Worker/binding/migration. No existing hub/PLU/Executor services, DNS/tunnels or paid plan may be modified by inference. Workers is owner-selected; do not suggest or launch a VM service.
-3. Supply ID/public key as vars and securely provision the NEW token via the approved Cloudflare secret mechanism, not command-line value/source/vars.
-4. Explicit one-shot guild command registration can run locally with protected0600 token file and0700 registration-ledger directory (`src/register.ts`, `DESK_APPROVE_GUILD_REGISTRATION=1`). This is not bot hosting. It prechecks an empty command list, records intent, updates only the new app's exact guild commands and verifies readback. Do not remove/replay uncertain ledgers. No global/startup auto-registration.
-5. Invite only the new bot with bot+applications.commands, no Administrator. Grant View/Send/Embed ONLY in approved channel and deny history. Configure its separately approved Workers HTTPS `/interactions` endpoint in Developer Portal.
-6. Verify real signed handshake, owner-only slash commands/buttons, state persistence and denial boundaries before calling it live. No automatic deployment/startup/migration from these instructions.
+The checked-in configuration targets the original bot. **Do not deploy it unchanged to another account.**
 
-Source guide `docs/projects/jinx-desk.md`, case `.internal/jinx-desk-1584430810377879593/`.
+1. Create a separate application in the [Discord Developer Portal](https://discord.com/developers/applications).
+2. Choose your Worker name and set your owner, guild and channel in `SCOPE` in `src/core.ts`. Update relevant test fixtures when changing scope.
+3. Set your public application ID and verification key in the Worker configuration. Keep the bot token in a **secret**, never a plaintext configuration variable.
+4. Review `PROJECTS` in `src/core.ts` and the project choices in `src/bot.ts` for your own public repositories.
+5. Verify your Cloudflare account, plan and existing migration state before deploying the Worker and its SQLite-backed `DeskState` class.
+6. Invite the bot with `bot` and `applications.commands`. It needs View Channel, Send Messages and Embed Links in the intended channel, **not Administrator**.
+7. Set the application's Interactions Endpoint URL to your Worker's HTTPS `/interactions` route, then register the guild commands.
 
-Current deployment: https://jinx-desk.xanderxx.workers.dev, actual version/module/hash/source/config proofs in the task case. Health200/unsigned401/deploy404 and Discord endpoint readback passed; original hub unchanged, free-plan defaults/no billing changes. Official existing cf CLI consumed source-derived prebuilt output in the task staging directory, not a Wrangler migration. First custom-limits/free-plan validation failure was repaired by removing limits; both intents preserved, successful deployment consumed. Bot app1584635984698675212 joined, exact private-channel permissions and six guild commands registered/read back; setup card posted/read back. Owner /desk or /project and poll/button acceptance remain. No automatic retry/deploy or full live acceptance claim.
+### Worker bindings
 
-## Repository and deployment distinction
+- **`DESK_APPLICATION_ID`**: public Discord application ID.
+- **`DESK_PUBLIC_KEY`**: public Discord verification key.
+- **`DESK_BOT_TOKEN`**: secret binding containing this bot's token.
+- **`DESK_STATE`**: SQLite Durable Object binding for `DeskState`.
 
-This repository contains source/tests only, no tokens, state databases or private operator ledgers. The EST helper is vendored so a clean checkout is self-contained. That packaging-only change is tested but has not been redeployed: the live Worker still uses the previously verified deployment in the private operator record. Creating this repo does not authorize another deployment, a public release or broader bot access. Reconcile the existing Worker/SQLite namespace and migration state before any deploy, especially when switching tooling; never recreate the Durable Object or blindly apply a new-class migration against existing data. Operator evidence and consume-once registration/deployment ledgers remain outside this repo in the private workspace.
+SQLite-backed Durable Objects are available on Workers Free, subject to its quotas. Check current [platform pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/) before deployment. No paid-plan upgrade is required by this project.
+
+### Guild command registration
+
+`src/register.ts` is an explicit, one-shot local registration utility, not a hosting process. It requires these local settings:
+
+- `DESK_APPLICATION_ID` and `DESK_PUBLIC_KEY`.
+- `DESK_TOKEN_FILE`: absolute path to an owner-only, nonsymlink token file with mode `0600`.
+- `DESK_STATE_DIR`: dedicated owner-only directory with mode `0700`, used for the registration ledger.
+- `DESK_BASE_URL`: your Worker origin.
+
+After configuring them:
+
+```sh
+DESK_APPROVE_GUILD_REGISTRATION=1 npm run register
+```
+
+Registration checks that the target guild command list is empty, records its intent and verifies the result. If commands or a ledger already exist, inspect them rather than deleting state or blindly rerunning it. Registration is never performed automatically at Worker startup.
+
+## Security and storage
+
+- Access is checked against the configured application, owner, guild and channel. Server roles do not bypass it.
+- Carbon verifies Discord signatures; the wrapper adds timestamp, request-size and replay guards.
+- Replies are ephemeral except for requested poll messages. Mentions are disabled.
+- Poll controls are bound to their stored application scope and message.
+- Uncertain Discord response outcomes are not automatically retried.
+- The app exposes no HTTP deployment, events or administration route.
+- Tokens, request bodies and raw errors are not logged. Automatic outbound tracing is disabled to keep token-bearing Discord callback paths out of traces.
+
+SQLite stores poll text, vote Discord IDs and explicitly saved public links. Capacity limits fail closed rather than silently deleting poll/link history. Replay metadata expires after seven days. Cloudflare's platform retention is outside the app's guarantees.
+
+Do not submit credentials, signed URLs or private notes to the link queue. Keep tokens, databases and registration ledgers outside version control.
+
+## Deployment checks
+
+`GET /health` checks configuration and liveness only. After deployment, verify Discord's endpoint handshake, a real slash command, poll buttons and the access restrictions in the intended server.
+
+Before updating an existing installation, reconcile its Worker and Durable Object migration state. Do not recreate the namespace or apply a new-class migration blindly against existing data. A source update is not an automatic deployment.
