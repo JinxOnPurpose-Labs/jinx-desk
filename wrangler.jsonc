@@ -1,0 +1,35 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "jinx-desk",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-21",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DESK_STATE",
+        "class_name": "DeskState"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "DeskState"
+      ]
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": false
+    }
+  },
+  "vars": {
+    "DESK_APPLICATION_ID": "1584635984698675212",
+    "DESK_PUBLIC_KEY": "41191fadd3787bec46d0e0f66843337b7442e35222ca3c81609ab4cb9bd5e69b"
+  }
+}

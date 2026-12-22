@@ -1,0 +1,23 @@
+{
+  "name": "jinx-desk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Owner-scoped Carbon Discord toolbox and read-only public project desk.",
+  "dependencies": {
+    "@buape/carbon": "0.18.0"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "register": "bun src/register.ts",
+    "build": "bun build src/worker.ts --target=browser --external=cloudflare:workers --external=\"node:*\" --outfile=dist/worker.js",
+    "test:workers": "node test/workers.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@types/bun": "1.5.0",
+    "miniflare": "5.20261216.0",
+    "typescript": "7.1.2"
+  }
+}
