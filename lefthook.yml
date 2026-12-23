@@ -1,0 +1,17 @@
+pre-commit:
+  parallel: true
+  commands:
+    oxlint:
+      run: npm run lint
+    oxfmt:
+      run: npm run format:check
+
+pre-push:
+  parallel: true
+  commands:
+    oxlint:
+      run: npm run lint
+    oxfmt:
+      run: npm run format:check
+    typecheck:
+      run: npm run typecheck

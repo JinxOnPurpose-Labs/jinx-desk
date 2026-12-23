@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    "node_modules/**",
+    "dist/**",
+    ".wrangler/**",
+    ".cloudflare/**",
+    "credentials/**",
+    "state/**",
+    "*.token",
+    "*.secret",
+    "*.sqlite",
+    "*.sqlite-wal",
+    "*.sqlite-shm",
+    ".env",
+    ".env.*",
+    ".dev.vars",
+    ".dev.vars.*",
+    "registration-*.json"
+  ]
+}

@@ -99,7 +99,9 @@ Install **Node.js 22.19+** and **Bun**. Development has been tested with Node 22
 git clone https://github.com/JinxOnPurpose-Labs/jinx-desk.git
 cd jinx-desk
 npm ci --ignore-scripts
+npm run hooks:install
 
+npm run check
 bun test
 npm run typecheck
 npm run build
@@ -109,6 +111,19 @@ npm run test:workers
 The build produces `dist/worker.js`, a **Cloudflare Worker module**, not a Node or Bun server.
 
 The test suite covers command handling, authorization, signatures, replay rejection, polls, saved links and persistence. The Workers runtime test uses real local `workerd` and SQLite Durable Objects, including a restart test. Discord HTTP is mocked; local tests do not replace live interaction checks.
+
+## Code quality
+
+[Oxlint](https://oxc.rs/docs/guide/usage/linter) checks the source and [Oxfmt](https://oxc.rs/docs/guide/usage/formatter) keeps formatting consistent.
+
+```sh
+npm run lint          # Lint; warnings fail the check
+npm run format        # Apply formatting
+npm run format:check  # Check formatting without writing
+npm run check         # Lint, formatting and TypeScript
+```
+
+[Lefthook](https://lefthook.dev/) requires lint and formatting checks before commits and pushes. The pre-push hook also runs TypeScript checks. After an install with lifecycle scripts disabled, run `npm run hooks:install` to install the repository-local hooks. Hooks are local developer checks, not GitHub branch protection; this change does not configure remote required checks.
 
 ## Configure your own deployment
 
